@@ -1441,15 +1441,13 @@ describe(`Inspection - Type`, () => {
                 });
             });
 
-            it("retains known fields without claiming a complete shape for a malformed name", async () => {
-                await assertEqualRootType({
-                    text: '[#"A#(bad)" = 1, OK = 2]',
-                    expected: TypeUtils.definedRecord(
-                        false,
-                        definedRow([["OK", TypeUtils.numberLiteral(false, 2)]]),
-                        true,
-                    ),
-                });
+            it("rejects a record with a malformed field name", async () => {
+                const task: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
+                    PQP.DefaultSettings,
+                    '[#"A#(bad)" = 1, OK = 2]',
+                );
+
+                PQP.TaskUtils.assertIsLexStageError(task);
             });
 
             it(`selects a table column as an exact list in row order`, async () =>
@@ -2565,18 +2563,13 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.RecordType}`, () => {
-            it("keeps valid field types around a malformed field name and leaves the schema open", async () => {
-                await assertEqualRootType({
-                    text: 'type [A = number, #"B#(bad)" = logical, C = text]',
-                    expected: TypeUtils.recordType(
-                        false,
-                        definedRow([
-                            ["A", Type.NumberInstance],
-                            ["C", Type.TextInstance],
-                        ]),
-                        true,
-                    ),
-                });
+            it("rejects a record type with a malformed field name", async () => {
+                const task: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
+                    PQP.DefaultSettings,
+                    'type [A = number, #"B#(bad)" = logical, C = text]',
+                );
+
+                PQP.TaskUtils.assertIsLexStageError(task);
             });
 
             it(`type [foo]`, async () =>
