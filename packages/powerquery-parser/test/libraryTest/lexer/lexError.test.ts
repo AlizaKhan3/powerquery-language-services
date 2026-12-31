@@ -155,6 +155,67 @@ describe("Lexer.Error", () => {
         });
     }
 
+    describe("invalid character escapes", () => {
+        for (const escape of [
+            "#(foo)",
+            "#(cr",
+            "#(xAAAA)",
+            "#()",
+            "#(CR)",
+            "#(cr,)",
+            "#(cr,foo)",
+            "#(00A)",
+            "#(00110000)",
+            "#(#(tab))",
+        ]) {
+            for (const opening of ['"', '#"']) {
+                const text: string = `${opening}a${escape}b"`;
+
+                it(`reports the escape in ${text}`, () => {
+                    const error: Lexer.LexError.TInnerLexError = assertGetLexError(text);
+                    expect(error).to.be.instanceOf(Lexer.LexError.UnexpectedReadError);
+                    expect(error.graphemePosition.codeUnit).to.equal(text.indexOf("#(", opening.length));
+                });
+            }
+        }
+
+        it("reports the first invalid escape after valid ones on a later line", () => {
+            const error: Lexer.LexError.TInnerLexError = assertGetLexError(
+                '1\n"#(cr)""\r\n\u2028 A\u0301#(foo)#(bar)"',
+            );
+
+            expect(error).to.be.instanceOf(Lexer.LexError.UnexpectedReadError);
+
+            expect(error.graphemePosition).to.deep.equal({
+                codeUnit: 16,
+                lineNumber: 3,
+                lineCodeUnit: 3,
+                columnNumber: 2,
+            });
+        });
+
+        for (const body of [
+            "",
+            "#",
+            "##",
+            "# (foo)",
+            "#(cr)",
+            "#(lf)",
+            "#(tab)",
+            "#(#)(foo)",
+            "#(000D)",
+            "#(0000000d)",
+            "#(cr,lf,tab,#,000D)",
+            '""#(cr)""',
+        ]) {
+            for (const text of [`"${body}"`, `#"${body}"`]) {
+                it(`accepts ${text}`, () => {
+                    ResultUtils.assertIsOk(Lexer.tryLex(DefaultSettings, text));
+                });
+            }
+        }
+    });
+
     it("reports the containing column when an invalid code unit is inside a grapheme", () => {
         const error: Lexer.LexError.TInnerLexError = assertGetLexError("0xA\u0301");
         expect(error).to.be.instanceOf(Lexer.LexError.ExpectedError);

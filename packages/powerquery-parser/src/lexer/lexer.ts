@@ -3,7 +3,7 @@
 
 import * as Pattern from "../common/patterns";
 import { Assert, CommonError, Result, ResultUtils, StringUtils, TypeScriptUtils } from "../common";
-import { Comment, IdentifierUtils, Keyword, Token } from "../language";
+import { Comment, IdentifierUtils, Keyword, TextUtils, Token } from "../language";
 import { DefaultCancellationTimeoutMs, TimedCancellationToken } from "../common/cancellationToken/cancellationToken";
 import { LexerSnapshot, LineTerminator } from "./lexerSnapshot";
 import { LexError } from ".";
@@ -307,9 +307,25 @@ function drainWhitespace(text: string, position: number): number {
 
 function readQuotedToken(text: string, lineNumber: number, positionStart: number, locale: string): ReadToken {
     const isQuotedIdentifier: boolean = text[positionStart] === "#";
-    const positionEnd: number | undefined = indexOfTextEnd(text, positionStart + (isQuotedIdentifier ? 2 : 1));
+    const bodyStart: number = positionStart + (isQuotedIdentifier ? 2 : 1);
+    const positionEnd: number | undefined = indexOfTextEnd(text, bodyStart);
 
     if (positionEnd !== undefined) {
+        const invalidEscapeIndex: number | undefined = TextUtils.indexOfInvalidEscape(
+            text.substring(bodyStart, positionEnd),
+        );
+
+        if (invalidEscapeIndex !== undefined) {
+            const position: number = bodyStart + invalidEscapeIndex;
+
+            throw unexpectedReadError(
+                locale,
+                text,
+                lineNumber + countLineTerminators(text, bodyStart, position),
+                position,
+            );
+        }
+
         return readTokenFrom(
             isQuotedIdentifier ? Token.TokenKind.Identifier : Token.TokenKind.TextLiteral,
             text,
@@ -599,6 +615,23 @@ function indexOfTextEnd(text: string, positionStart: number): number | undefined
     }
 
     return undefined;
+}
+
+function countLineTerminators(text: string, positionStart: number, positionEnd: number): number {
+    let count: number = 0;
+    let position: number = positionStart;
+
+    while (position < positionEnd) {
+        const length: number = lineTerminatorLength(text, position);
+
+        if (length !== 0) {
+            count += 1;
+        }
+
+        position += length || 1;
+    }
+
+    return count;
 }
 
 function unexpectedReadError(

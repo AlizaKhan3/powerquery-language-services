@@ -31,6 +31,17 @@ export function unescape(text: string): string | undefined {
     return result + text.slice(offset);
 }
 
+// Find where the first malformed quote or escape starts in a quoted body.
+export function indexOfInvalidEscape(text: string): number | undefined {
+    for (const match of text.matchAll(QuotedTextToken)) {
+        if (unescapeToken(match[0]) === undefined) {
+            return match.index;
+        }
+    }
+
+    return undefined;
+}
+
 // While scanning quoted content, interpret one token and reject malformed quote or escape syntax.
 function unescapeToken(token: string): string | undefined {
     if (token === '""') {
